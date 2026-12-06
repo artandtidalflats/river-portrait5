@@ -1,1 +1,263 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>River Portrait</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #f7f7f3;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+</style>
+</head>
+
+<body>
+<canvas id="river"></canvas>
+
+<script>
+const canvas = document.getElementById("river");
+const ctx = canvas.getContext("2d");
+
+let W, H, dpr;
+let particles = [];
+let poemIndex = 0;
+let phase = "read";
+let phaseStart = 0;
+let lastTime = 0;
+
+// 時間設定
+const READ_TIME = 5000;
+const FLOW_SPEED = 0.35;
+
+// 文字サイズ
+const fontSize = () =>
+  Math.max(18, Math.min(W * 0.065, 34));
+
+// 短歌
+const poems = [
+  ["川の石", "流れに乗って", "海めざす", "岸を離れて", "遠くへ運ぶ"],
+  ["水は土", "雨を集めて", "川となる", "田畑うるおす", "海へと流る"],
+  ["種子ひとつ", "風に乗らずに", "水に乗り", "岸辺を離れ", "芽吹く日を待つ"],
+  ["山の雨", "谷をくだりて", "川となり", "町の記憶を", "海へと運ぶ"],
+  ["流域に", "暮らし重なる", "古い声", "川辺に残り", "今へ流れる"],
+  ["川の音", "夜にも絶えず", "石を打つ", "流れ休まず", "明日へ続く"],
+  ["石ひとつ", "どこから来たか", "手のひらに", "山の時間を", "そっとたずねる"],
+  ["水はゆく", "木の葉を乗せて", "土を抱き", "名もないものを", "海へ届ける"]
+];
+
+// 画面サイズ
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (phase === "read") {
+    const current = particles.filter(p => p.poemIndex === poemIndex);
+    if (current.length) {
+      createPoem(poemIndex, H / 2, "read");
+    }
+  }
+}
+
+// 短歌を縦書きの文字粒子にする
+function createPoem(index, centerY, state) {
+  const result = [];
+  const poem = poems[index];
+  const size = fontSize();
+
+  const lineGap = size * 2.2;
+  const charGap = size * 1.35;
+  const totalWidth = lineGap * 4;
+  const startX = (W + totalWidth) / 2;
+
+  ctx.font = `${size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+
+  poem.forEach((line, col) => {
+    const x = startX - col * lineGap;
+    const chars = Array.from(line);
+    const totalHeight = (chars.length - 1) * charGap;
+    const startY = centerY - totalHeight / 2;
+
+    chars.forEach((char, row) => {
+      const y = startY + row * charGap;
+
+      result.push({
+        char,
+        x,
+        y,
+        originX: x,
+        originY: y,
+        vy: 0,
+        alpha: state === "enter" ? 0 : 1,
+        size,
+        state,
+        poemIndex: index
+      });
+    });
+  });
+
+  return result;
+}
+
+// 次の短歌を上端から入れる
+function addNextPoem() {
+  poemIndex = (poemIndex + 1) % poems.length;
+
+  // 短歌の最上部が画面の上端より上になる位置
+  const size = fontSize();
+  const charGap = size * 1.35;
+  const maxChars = 7;
+  const centerY = -charGap * (maxChars + 1) / 2;
+
+  const next = createPoem(poemIndex, centerY, "enter");
+
+  next.forEach(p => {
+    p.vy = FLOW_SPEED;
+    p.alpha = 0;
+  });
+
+  particles.push(...next);
+}
+
+// 最初の短歌
+function start() {
+  particles = createPoem(0, H / 2, "read");
+  phase = "read";
+  phaseStart = 0;
+}
+
+// 描画
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  particles.forEach(p => {
+    if (p.alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+    ctx.fillStyle = "#252923";
+    ctx.font = `${p.size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(p.char, p.x, p.y);
+    ctx.restore();
+  });
+}
+
+// アニメーション
+function animate(time) {
+  if (!lastTime) lastTime = time;
+
+  const delta = Math.min(time - lastTime, 40);
+  lastTime = time;
+
+  if (!phaseStart) phaseStart = time;
+
+  const elapsed = time - phaseStart;
+
+  // 最初の短歌を5秒間表示
+  if (phase === "read" && elapsed >= READ_TIME) {
+    phase = "flow";
+    phaseStart = time;
+
+    particles.forEach(p => {
+      p.state = "exit";
+      p.vy = FLOW_SPEED;
+    });
+
+    addNextPoem();
+  }
+
+  if (phase === "flow") {
+    particles.forEach(p => {
+      if (p.state === "exit") {
+        // 前の短歌が下へ流れる
+        p.y += p.vy * delta;
+
+        // 下端へ近づくほど徐々に消える
+        const fadeStart = H * 0.65;
+        const fadeEnd = H + p.size;
+
+        p.alpha = Math.max(
+          0,
+          1 - (p.y - fadeStart) / (fadeEnd - fadeStart)
+        );
+      }
+
+      if (p.state === "enter") {
+        // 次の短歌が上から流れ込む
+        p.y += p.vy * delta;
+
+        // 画面内に入るにつれて表示
+        p.alpha = Math.max(
+          0,
+          Math.min(1, (p.y + p.size) / (p.size * 3))
+        );
+      }
+    });
+
+    // 前の短歌が画面下へ抜けたら削除
+    particles = particles.filter(p =>
+      !(p.state === "exit" && p.y > H + p.size)
+    );
+
+    // 次の短歌が所定の位置に到達したら静止
+    const entering = particles.filter(p => p.state === "enter");
+
+    if (entering.length > 0) {
+      const targetCenter = H / 2;
+      const currentCenter =
+        entering.reduce((sum, p) => sum + p.y, 0) / entering.length;
+
+      if (currentCenter >= targetCenter) {
+        entering.forEach(p => {
+          p.state = "read";
+          p.y = p.originY = p.y;
+          p.vy = 0;
+          p.alpha = 1;
+        });
+
+        phase = "read";
+        phaseStart = time;
+      }
+    }
+  }
+
+  draw();
+  requestAnimationFrame(animate);
+}
+
+// 開始
+window.addEventListener("resize", resize);
+
+resize();
+start();
+
+requestAnimationFrame(animate);
+
+</script>
+</body>
+</html>
+
