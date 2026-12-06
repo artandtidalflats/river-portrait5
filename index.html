@@ -17,7 +17,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #f7f7f3;
+  background: #000;
 }
 
 canvas {
@@ -42,28 +42,78 @@ let phase = "read";
 let phaseStart = 0;
 
 // 時間設定
+const FADE_TIME = 2500;
 const READ_TIME = 5000;
-const MOVE_TIME = 7000;
+const DRIFT_TIME = 9000;
 
 // 文字サイズ
 const fontSize = () =>
   Math.max(18, Math.min(W * 0.065, 34));
 
-// 短歌8首
+// 短歌
 const poems = [
-  ["川の石","流れに乗って","海めざす","岸を離れて","遠くへ運ぶ"],
-  ["水は土","雨を集めて","川となる","田畑うるおす","海へと流る"],
-  ["種子ひとつ","風に乗らずに","水に乗り","岸辺を離れ","芽吹く日を待つ"],
-  ["山の雨","谷をくだりて","川となり","町の記憶を","海へと運ぶ"],
-  ["流域に","暮らし重なる","古い声","川辺に残り","今へ流れる"],
-  ["川の音","夜にも絶えず","石を打つ","流れ休まず","明日へ続く"],
-  ["石ひとつ","どこから来たか","手のひらに","山の時間を","そっとたずねる"],
-  ["水はゆく","木の葉を乗せて","土を抱き","名もないものを","海へ届ける"]
+  [
+    "川の石",
+    "流れに乗って",
+    "海めざす",
+    "岸を離れて",
+    "遠くへ運ぶ"
+  ],
+  [
+    "水は土",
+    "雨を集めて",
+    "川となる",
+    "田畑うるおす",
+    "海へと流る"
+  ],
+  [
+    "種子ひとつ",
+    "風に乗らずに",
+    "水に乗り",
+    "岸辺を離れ",
+    "芽吹く日を待つ"
+  ],
+  [
+    "山の雨",
+    "谷をくだりて",
+    "川となり",
+    "町の記憶を",
+    "海へと運ぶ"
+  ],
+  [
+    "流域に",
+    "暮らし重なる",
+    "古い声",
+    "川辺に残り",
+    "今へ流れる"
+  ],
+  [
+    "川の音",
+    "夜にも絶えず",
+    "石を打つ",
+    "流れ休まず",
+    "明日へ続く"
+  ],
+  [
+    "石ひとつ",
+    "どこから来たか",
+    "手のひらに",
+    "山の時間を",
+    "そっとたずねる"
+  ],
+  [
+    "水はゆく",
+    "木の葉を乗せて",
+    "土を抱き",
+    "名もないものを",
+    "海へ届ける"
+  ]
 ];
 
 // 画面サイズ
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
+
   W = window.innerWidth;
   H = window.innerHeight;
 
@@ -71,21 +121,29 @@ function resize() {
   canvas.height = H * dpr;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (phase === "read") {
+    createPoem();
+  }
 }
 
-// 短歌を作成
-function createPoem(startY, mode) {
-  const result = [];
+// 縦書き短歌を配置
+function createPoem() {
+  particles = [];
+
   const poem = poems[poemIndex];
   const size = fontSize();
 
   const lineGap = size * 2.2;
   const charGap = size * 1.35;
 
+  // 右から左へ5列
   const totalWidth = lineGap * 4;
   const startX = (W + totalWidth) / 2;
 
-  ctx.font = `${size}px serif`;
+  ctx.font =
+    `${size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -94,50 +152,37 @@ function createPoem(startY, mode) {
     const chars = Array.from(line);
 
     const totalHeight = (chars.length - 1) * charGap;
-    const firstY = startY - totalHeight / 2;
+    const startY = (H - totalHeight) / 2;
 
     chars.forEach((char, row) => {
-      const y = firstY + row * charGap;
+      const px = x;
+      const py = startY + row * charGap;
 
-      result.push({
+      particles.push({
         char,
-        x,
-        y: mode === "read" ? y : y,
-        targetY: y,
-        alpha: 1,
-        size,
-        speed: 0,
-        fade: 1
+        x: px,
+        y: py,
+        originX: px,
+        originY: py,
+        vy: 0,
+        flowSpeed: 1,
+        alpha: 0,
+        rotation: 0,
+        size
       });
     });
   });
-
-  return result;
 }
 
-// 最初の短歌
-function startFirstPoem() {
-  particles = createPoem(H / 2, "read");
-  phase = "read";
-  phaseStart = 0;
-}
-
-// 次の短歌を上から登場させる
-function nextPoem(time) {
-  poemIndex = (poemIndex + 1) % poems.length;
-
-  const next = createPoem(H / 2, "move");
-
-  next.forEach(p => {
-    // 画面上から入ってくる
-    p.y -= H * 1.1;
-    p.speed = 0;
-  });
-
-  particles = particles.concat(next);
-
-  phase = "move";
+// 文字が流れ始める
+function beginDrift(time) {
+  phase = "drift";
   phaseStart = time;
+
+  particles.forEach(p => {
+    p.vy = 0.3 + Math.random() * 0.5;
+    p.flowSpeed = 0.6 + Math.random() * 0.5;
+  });
 }
 
 // 描画
@@ -145,81 +190,75 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
 
   particles.forEach(p => {
-    if (p.alpha <= 0) return;
-
     ctx.save();
+
+    ctx.translate(p.x, p.y);
     ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = "#252923";
-    ctx.font = `${p.size}px serif`;
+    ctx.fillStyle = "#ffffff";
+
+    ctx.font =
+      `${p.size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    ctx.fillText(p.char, p.x, p.y);
+    ctx.fillText(p.char, 0, 0);
     ctx.restore();
   });
 }
 
 // アニメーション
 function animate(time) {
-  if (!phaseStart) phaseStart = time;
+  if (!phaseStart) {
+    phaseStart = time;
+  }
 
-  const elapsed = time - phaseStart;
+  let elapsed = time - phaseStart;
 
   if (phase === "read") {
 
-    // 5秒静止
-    if (elapsed >= READ_TIME) {
-      particles.forEach(p => {
-        p.speed = 0.3 + Math.random() * 0.2;
-        p.fade = 0;
-      });
+    // ゆっくり浮かび上がる
+    const fade = Math.min(elapsed / FADE_TIME, 1);
 
-      phase = "exit";
-      phaseStart = time;
-    }
-  }
+    // 滑らかなフェード
+    const smoothFade = fade * fade * (3 - 2 * fade);
 
-  else if (phase === "exit") {
-
-    // 前の短歌が下へ流れる
     particles.forEach(p => {
-      p.y += p.speed;
+      p.alpha = smoothFade;
     });
 
-    // 次の短歌を上から登場
-    if (elapsed >= 1000) {
-      nextPoem(time);
+    // 表示時間が終わったら流れ始める
+    if (elapsed >= FADE_TIME + READ_TIME) {
+      beginDrift(time);
+      elapsed = 0;
     }
   }
 
-  else if (phase === "move") {
+  if (phase === "drift") {
 
-    // 前の短歌
-    const oldParticles = particles.filter(p => p.speed > 0);
+    particles.forEach(p => {
 
-    oldParticles.forEach(p => {
-      p.y += p.speed;
-      p.alpha = Math.max(0, 1 - Math.max(0, p.y - H * 0.65) / (H * 0.8));
+      // 真下へゆっくり流れる
+      p.y += p.vy * 0.35 * p.flowSpeed;
+
+      // 横移動・回転なし
+      p.x = p.originX;
+      p.rotation = 0;
+
+      // 徐々に薄くなる
+      if (p.y > H * 0.45) {
+        p.alpha *= 0.996;
+      }
     });
 
-    // 新しい短歌は上から中央へ移動
-    const newParticles = particles.filter(p => p.speed === 0);
+    // 次の短歌へ
+    if (elapsed >= DRIFT_TIME) {
+      poemIndex = (poemIndex + 1) % poems.length;
 
-    const progress = Math.min(elapsed / MOVE_TIME, 1);
-    const ease = progress * progress * (3 - 2 * progress);
-
-    newParticles.forEach(p => {
-      const start = p.targetY - H * 1.1;
-      p.y = start + (p.targetY - start) * ease;
-    });
-
-    // 古い短歌が画面外に出たら削除
-    particles = particles.filter(p => p.y < H + 100 && p.alpha > 0.02);
-
-    if (progress >= 1) {
-      particles = newParticles;
       phase = "read";
       phaseStart = time;
+
+      createPoem();
     }
   }
 
@@ -227,15 +266,12 @@ function animate(time) {
   requestAnimationFrame(animate);
 }
 
-window.addEventListener("resize", () => {
-  resize();
-  if (phase === "read") {
-    particles = createPoem(H / 2, "read");
-  }
-});
+// 開始
+window.addEventListener("resize", resize);
 
 resize();
-startFirstPoem();
+createPoem();
+
 requestAnimationFrame(animate);
 
 </script>
