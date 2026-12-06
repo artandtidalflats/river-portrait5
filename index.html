@@ -65,7 +65,7 @@ const poems = [
     "あわとして",
     "ぐるぐるしながら",
     "ときをよむ"
-　],
+  ],
   [
     "あるものは",
     "風に乗らずに",
@@ -97,7 +97,7 @@ const poems = [
   [
     "クレソンか",
     "クレソンだとか",
-    "かまいなく,
+    "かまいなく、",
     "名もなきものも",
     "うるおしていく"
   ],
@@ -107,7 +107,7 @@ const poems = [
     "爺さんに",
     "声をかけるか",
     "悩む者あり"
- ]
+  ]
 ];
 
 // 画面サイズ
@@ -220,7 +220,6 @@ function animate(time) {
     // ゆっくり浮かび上がる
     const fade = Math.min(elapsed / FADE_TIME, 1);
 
-    // 滑らかなフェード
     const smoothFade = fade * fade * (3 - 2 * fade);
 
     particles.forEach(p => {
